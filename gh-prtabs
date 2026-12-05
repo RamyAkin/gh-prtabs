@@ -1,0 +1,37 @@
+#!/bin/bash
+# gh extension for prtabs: https://github.com/RamyAkin/prtabs
+#
+#   gh prtabs                   what needs you, in the terminal
+#   gh prtabs --demo            the same, with made-up PRs
+#   gh prtabs --html FILE       the report page
+#   gh prtabs install [--at HH:MM]   check daily (macOS launchd, Linux prints a cron line)
+#   gh prtabs uninstall         remove the daily check
+#
+# Any other arguments go straight to prtabs.py; see gh prtabs --help.
+set -euo pipefail
+
+version="v1.0.0"
+dir="${XDG_DATA_HOME:-$HOME/.local/share}/gh-prtabs/$version"
+
+if [ ! -f "$dir/prtabs.py" ]; then
+    tmp="$(mktemp -d)"
+    trap 'rm -rf "$tmp"' EXIT
+    gh api "repos/RamyAkin/prtabs/tarball/$version" > "$tmp/prtabs.tar.gz"
+    mkdir -p "$tmp/src"
+    tar -xzf "$tmp/prtabs.tar.gz" -C "$tmp/src" --strip-components=1
+    mkdir -p "$(dirname "$dir")"
+    rm -rf "$dir"
+    mv "$tmp/src" "$dir"
+fi
+
+python="$(command -v python3 || true)"
+if [ -z "$python" ] || ! "$python" -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null; then
+    echo "prtabs needs Python 3.9 or newer as python3." >&2
+    exit 1
+fi
+
+case "${1:-}" in
+    install) shift; exec "$dir/install.sh" "$@" ;;
+    uninstall) exec "$dir/install.sh" --uninstall ;;
+    *) exec "$python" "$dir/prtabs.py" "$@" ;;
+esac
